@@ -97,6 +97,7 @@ const commandPayloads = {
   'trigger.fire': '{"triggerUuid": "<trigger-uuid>", "state": true}',
   'asset.stream-resize': '{"uuid": "{{asset_uuid}}", "sessionId": "<session-id>", "maxWidth": 1920, "maxHeight": 1080}',
   'asset.stream-stop': '{"uuid": "{{asset_uuid}}", "sessionId": "<session-id>"}',
+  'instance.touch': '{"type": 0, "x": 0.5, "y": 0.5, "touchId": 0}',
 };
 
 const queryPayloads = {
@@ -142,6 +143,7 @@ function topicCommands(topic) {
 const storyCommands = topicCommands('story');
 const sceneCommands = topicCommands('scene');
 const triggerCommands = topicCommands('trigger');
+const instanceCommands = topicCommands('instance');
 // Asset commands that take only a uuid, such as the url stream session requests.
 const uuidOnlyAssetCommands = topicCommands('asset');
 
@@ -437,6 +439,7 @@ const collection = {
     { name: 'Commands - asset integrationId', description: 'AssetRequest is a oneof: send either "integrationId" or "uuid", never both.', item: assetCommands(assetIds.integrationId) },
     { name: 'Commands - asset uuid', description: 'AssetRequest is a oneof: send either "integrationId" or "uuid", never both.', item: [...assetCommands(assetIds.uuid), ...uuidOnlyAssetCommands] },
     { name: 'Commands - trigger', item: triggerCommands },
+    { name: 'Commands - instance', item: instanceCommands },
     {
       name: 'Queries',
       description: 'Pre-request script ensures the reply queue exists and is bound (idempotent). available-stories: "limit" defaults to 0 server-side, so always send it.',
