@@ -195,6 +195,8 @@ message NdiData {
     float volume = 3;
     optional bool connected = 4;
     optional bool isMuted = 5;
+    optional bool streaming = 6;
+    bool hideOnDisconnect = 7;
 }
 
 message ImageData {
