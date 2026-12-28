@@ -1,0 +1,7 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    // Keeps Bun APIs out of the published code.
+    "types": ["node"]
+  }
+}
