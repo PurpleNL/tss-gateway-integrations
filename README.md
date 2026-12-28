@@ -10,6 +10,7 @@ The gateway is the single integration point for anything that wants to talk to T
 |---|---|
 | `protos/` | The protocol files (Protocol Buffers). The language-neutral contract, including reference documentation in the comments. |
 | `sdk/csharp/` | Source of the C# SDK, published as the `TSS.Gateway.Sdk` NuGet package. Includes an example integration under `examples/`. |
+| `sdk/typescript/` | Source of the TypeScript SDK, in development and not published yet. |
 | `docs/` | Integrator documentation, authored in this repository. |
 | `postman/` | Postman collection for firing requests and queries by hand, generated from the SDK source. |
 

@@ -1,0 +1,15 @@
+version: v2
+plugins:
+  - local: ./node_modules/.bin/protoc-gen-ts_proto
+    out: src/protos
+    opt:
+      - esModuleInterop=true
+      - forceLong=string
+      - outputServices=none
+      - useExactTypes=false
+      - outputJsonMethods=true
+      - useOptionals=messages
+      - env=browser
+      - importSuffix=.js
+inputs:
+  - directory: ../../protos
