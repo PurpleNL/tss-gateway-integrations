@@ -31,6 +31,8 @@ await gateway.close();
 
 Create one client and keep it. Every screen shares its connection.
 
+The [example integration](examples/README.md) is a complete application that lists the stories of a player, starts one and stops it again.
+
 A client can also be constructed directly. `ensureConnection` connects on the first call, does nothing once connected, and tries again on the next call after a failed attempt:
 
 ```ts
