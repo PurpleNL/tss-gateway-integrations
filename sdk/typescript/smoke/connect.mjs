@@ -17,7 +17,7 @@ const client = await GatewayClient.connect({
   username: "guest",
   password: "guest",
   clientId: "sdk-smoke",
-  onDiagnostic: console.log,
+  onDiagnosticMessage: console.log,
 });
 
 await client.screen({

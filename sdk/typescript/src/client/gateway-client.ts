@@ -1,7 +1,18 @@
 import type { RecoveringChannelModel } from "amqplib";
 import { openConnection } from "../connection/open-connection.js";
-import { createEventConsumer } from "../events/event-consumer.js";
-import type { EventConsumer } from "../events/types.js";
+import { createPublisher } from "../connection/publisher.js";
+import { createTopicConsumer } from "../connection/topic-consumer.js";
+import type { Publisher, TopicConsumer } from "../connection/types.js";
+import { addressOf } from "../address.js";
+import { createEventHub } from "../events/create-event-hub.js";
+import type { EventHub } from "../events/types.js";
+import type { InstanceHeartbeatEvent } from "../protos/events.js";
+import { createQueries } from "../queries/create-queries.js";
+import { createQueryHub } from "../queries/create-query-hub.js";
+import type { QueryHub } from "../queries/types.js";
+import { createRequests } from "../requests/create-requests.js";
+import { createWaits } from "../waits/create-waits.js";
+import type { Waits } from "../waits/types.js";
 import type {
   GatewayClientOptions,
   ResolvedOptions,
@@ -40,12 +51,22 @@ const requireEnabled = (enabled: boolean, name: string, option: string) => {
  *   screenId: 0,
  * });
  *
+ * const started = screen.events.waitFor("story.started", { timeoutMs: 30_000 });
+ *
+ * await screen.requests.startStory("story uuid");
+ * await started;
+ *
  * await gateway.close();
  * ```
  */
 class GatewayClient {
   private readonly options: ResolvedOptions;
-  private readonly events: EventConsumer;
+  private readonly waits: Waits;
+  private readonly publisher: Publisher;
+  private readonly eventHub: EventHub;
+  private readonly eventConsumer: TopicConsumer;
+  private readonly queryHub: QueryHub;
+  private readonly answerConsumer: TopicConsumer;
   private connection: RecoveringChannelModel | null = null;
   private opening: Promise<void> | null = null;
   private closed = false;
@@ -61,9 +82,29 @@ class GatewayClient {
    */
   constructor(options: GatewayClientOptions) {
     this.options = resolveOptions(options);
-    this.events = createEventConsumer({
-      report: this.options.onDiagnostic,
-      onDelivery: () => {},
+
+    const { clientId, onDiagnosticMessage: report } = this.options;
+
+    this.waits = createWaits();
+    this.publisher = createPublisher(this.waits);
+    this.eventHub = createEventHub({ report, waits: this.waits });
+    this.eventConsumer = createTopicConsumer({
+      exchange: "tss-events-listen",
+      name: "event",
+      report,
+      onDelivery: this.eventHub.receive,
+    });
+    this.queryHub = createQueryHub({
+      clientId,
+      publish: this.publisher.publish,
+      report,
+      waits: this.waits,
+    });
+    this.answerConsumer = createTopicConsumer({
+      exchange: "tss-response-listen",
+      name: "answer",
+      report,
+      onDelivery: this.queryHub.receive,
     });
   }
 
@@ -135,12 +176,93 @@ class GatewayClient {
    * @param target - The player to address.
    * @returns The requests, events and queries of that player.
    * @throws When the target is invalid, or the client is not connected yet or closed.
-   * With events enabled also while the connection is down: try again after it
-   * recovered.
+   * With events or queries enabled also while the connection is down: try again after
+   * it recovered.
    */
   async screen(target: ScreenTarget): Promise<GatewayScreen> {
     validateTarget(target);
 
+    this.requireConnection();
+
+    const { clientId, enableRequests, enableEvents, enableQueries } =
+      this.options;
+    const address = addressOf(target);
+
+    if (enableEvents) {
+      await this.eventConsumer.bind(`tss.*.${address}.#`);
+    }
+
+    if (enableQueries) {
+      await this.answerConsumer.bind(this.queryHub.replyTo(target));
+    }
+
+    const requests = createRequests({
+      clientId,
+      target,
+      publish: this.publisher.publish,
+    });
+    const events = this.eventHub.forScreen(address);
+    const queries = createQueries(target, this.queryHub.call);
+
+    return {
+      get requests() {
+        requireEnabled(enableRequests, "requests", "enableRequests");
+        return requests;
+      },
+      get events() {
+        requireEnabled(enableEvents, "events", "enableEvents");
+        return events;
+      },
+      get queries() {
+        requireEnabled(enableQueries, "queries", "enableQueries");
+        return queries;
+      },
+    };
+  }
+
+  /**
+   * Calls a listener for the heartbeat of every player on the gateway that your user
+   * may see, so you can find out which screens there are. A running player reports one
+   * every second by default.
+   *
+   * @param listener - Receives the location, setup and screen of a player.
+   * @returns Stops listening.
+   * @throws When events are disabled, or the client is not connected yet, closed, or
+   * recovering.
+   *
+   * @example
+   * ```ts
+   * const stop = await gateway.onHeartbeat(({ setupUuid, screenId }) => {
+   *   console.log(`Screen ${screenId} of setup ${setupUuid} is running`);
+   * });
+   *
+   * stop();
+   * ```
+   */
+  async onHeartbeat(listener: (heartbeat: InstanceHeartbeatEvent) => void) {
+    requireEnabled(this.options.enableEvents, "events", "enableEvents");
+    this.requireConnection();
+
+    await this.eventConsumer.bind("tss.*.*.*.*.instance.heartbeat");
+
+    return this.eventHub.onAnyScreen("instance.heartbeat", listener);
+  }
+
+  /**
+   * Closes the connection for every screen, and ends every wait and query that is still
+   * running with an error. A closed client cannot be used again, create a new one
+   * instead. Closing it twice is fine.
+   */
+  async close() {
+    this.closed = true;
+    this.waits.close();
+
+    // An attempt in flight would otherwise connect after this returned.
+    await Promise.allSettled([this.opening]);
+    await this.connection?.close();
+  }
+
+  private requireConnection() {
     if (this.closed) {
       throw new Error("The client is closed.");
     }
@@ -150,46 +272,21 @@ class GatewayClient {
         "The client is not connected. Call ensureConnection() or GatewayClient.connect() first.",
       );
     }
-
-    const { enableRequests, enableEvents, enableQueries } = this.options;
-
-    if (enableEvents) {
-      await this.events.bindScreen(target);
-    }
-
-    return {
-      get requests() {
-        requireEnabled(enableRequests, "requests", "enableRequests");
-        return {};
-      },
-      get events() {
-        requireEnabled(enableEvents, "events", "enableEvents");
-        return {};
-      },
-      get queries() {
-        requireEnabled(enableQueries, "queries", "enableQueries");
-        return {};
-      },
-    };
-  }
-
-  /**
-   * Closes the connection for every screen. A closed client cannot be used again,
-   * create a new one instead. Closing it twice is fine.
-   */
-  async close() {
-    this.closed = true;
-
-    // An attempt in flight would otherwise connect after this returned.
-    await Promise.allSettled([this.opening]);
-    await this.connection?.close();
   }
 
   private async open() {
     try {
       this.connection = await openConnection(this.options, async (model) => {
-        if (this.options.enableEvents) {
-          await this.events.open(model);
+        const { enableEvents, enableQueries } = this.options;
+
+        this.publisher.open(model);
+
+        if (enableEvents) {
+          await this.eventConsumer.open(model);
+        }
+
+        if (enableQueries) {
+          await this.answerConsumer.open(model);
         }
       });
     } finally {

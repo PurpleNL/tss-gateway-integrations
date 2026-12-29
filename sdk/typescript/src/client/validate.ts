@@ -39,7 +39,7 @@ const resolveOptions = (options: GatewayClientOptions): ResolvedOptions => {
     enableRequests = true,
     enableEvents = true,
     enableQueries = true,
-    onDiagnostic = () => {},
+    onDiagnosticMessage = () => {},
   } = options;
 
   requireValue("host", host);
@@ -57,7 +57,7 @@ const resolveOptions = (options: GatewayClientOptions): ResolvedOptions => {
     enableRequests,
     enableEvents,
     enableQueries,
-    onDiagnostic,
+    onDiagnosticMessage,
   };
 };
 

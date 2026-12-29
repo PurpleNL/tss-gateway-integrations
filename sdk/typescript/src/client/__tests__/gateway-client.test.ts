@@ -15,7 +15,7 @@ const createClient = (overrides: Partial<GatewayClientOptions> = {}) => {
     testOptions({
       host: "127.0.0.1",
       port: proxy.port,
-      onDiagnostic: (message) => diagnostics.push(message),
+      onDiagnosticMessage: (message) => diagnostics.push(message),
       ...overrides,
     }),
   );

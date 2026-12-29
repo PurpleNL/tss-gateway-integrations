@@ -5,23 +5,24 @@ import {
   type RecoveringChannelModel,
 } from "amqplib";
 import { afterEach, beforeEach, expect, test } from "bun:test";
+import { addressOf } from "../../address.js";
 import { resolveOptions } from "../../client/validate.js";
-import { openConnection } from "../../connection/open-connection.js";
 import { StoryEvent } from "../../protos/events.js";
 import { BROKER, newTarget, testOptions } from "../../testing/broker.js";
 import { startProxy } from "../../testing/start-proxy.js";
 import type { TcpProxy } from "../../testing/types.js";
 import { waitUntil } from "../../testing/wait-until.js";
 import type { ScreenTarget } from "../../types.js";
-import { createEventConsumer } from "../event-consumer.js";
-import type { Delivery, EventConsumer } from "../types.js";
+import { openConnection } from "../open-connection.js";
+import { createTopicConsumer } from "../topic-consumer.js";
+import type { Delivery, TopicConsumer } from "../types.js";
 
 const EVENT_EXCHANGE = "tss-events-listen";
 
 let proxy: TcpProxy;
 let player: ChannelModel;
 let connection: RecoveringChannelModel;
-let consumer: EventConsumer;
+let consumer: TopicConsumer;
 let eventChannel: Channel;
 let deliveries: Delivery[];
 let reports: string[];
@@ -40,6 +41,8 @@ const publish = async (target: ScreenTarget, action: string, uuid = "") => {
   await channel.waitForConfirms();
   await channel.close();
 };
+
+const patternFor = (target: ScreenTarget) => `tss.*.${addressOf(target)}.#`;
 
 const receivedActions = () =>
   deliveries.map(({ routingKey }) => {
@@ -64,7 +67,9 @@ beforeEach(async () => {
     port: BROKER.port,
   });
 
-  consumer = createEventConsumer({
+  consumer = createTopicConsumer({
+    exchange: EVENT_EXCHANGE,
+    name: "event",
     report: (message) => reports.push(message),
     onDelivery: (delivery) => deliveries.push(delivery),
   });
@@ -73,7 +78,7 @@ beforeEach(async () => {
     testOptions({
       host: "127.0.0.1",
       port: proxy.port,
-      onDiagnostic: (message) => reports.push(message),
+      onDiagnosticMessage: (message) => reports.push(message),
     }),
   );
 
@@ -101,8 +106,8 @@ test("receives the events of the bound screens only", async () => {
   const second = { ...first, screenId: 1 };
   const other = { ...first, screenId: 2 };
 
-  await consumer.bindScreen(first);
-  await consumer.bindScreen(second);
+  await consumer.bind(patternFor(first));
+  await consumer.bind(patternFor(second));
 
   await publish(other, "other");
   await publish(first, "first", "story-uuid");
@@ -121,8 +126,8 @@ test("receives each event once after recovering, for every screen", async () => 
   const first = newTarget();
   const second = newTarget(3);
 
-  await consumer.bindScreen(first);
-  await consumer.bindScreen(second);
+  await consumer.bind(patternFor(first));
+  await consumer.bind(patternFor(second));
 
   for (const drop of [1, 2]) {
     proxy.cut();
@@ -157,7 +162,7 @@ test.each([
 ])("recovers when only $what", async ({ report, breakIt }) => {
   const target = newTarget();
 
-  await consumer.bindScreen(target);
+  await consumer.bind(patternFor(target));
   await Promise.allSettled([breakIt()]);
   await waitUntil("it recovered", () => recoveries() === 1);
 
