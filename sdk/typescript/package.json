@@ -25,7 +25,7 @@
   },
   "scripts": {
     "generate": "buf generate",
-    "typecheck": "bun check",
+    "typecheck": "bun check && bun check -p examples",
     "lint": "bun lint --max-warnings=0",
     "format": "bun fmt",
     "test": "bun test",
