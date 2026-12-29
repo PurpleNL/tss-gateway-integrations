@@ -58,7 +58,7 @@ type GatewayClientOptions = {
    *
    * @defaultValue messages are dropped
    */
-  onDiagnostic?: Report;
+  onDiagnosticMessage?: Report;
 };
 
 type ResolvedOptions = Required<GatewayClientOptions>;
@@ -73,4 +73,16 @@ type ScreenTarget = {
   screenId: number;
 };
 
-export type { GatewayClientOptions, Report, ResolvedOptions, ScreenTarget };
+/**
+ * Which players a request reaches: one screen, every screen of the setup, or every
+ * screen at the location.
+ */
+type RequestScope = "screen" | "setup" | "location";
+
+export type {
+  GatewayClientOptions,
+  Report,
+  RequestScope,
+  ResolvedOptions,
+  ScreenTarget,
+};

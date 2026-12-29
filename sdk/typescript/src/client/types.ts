@@ -1,14 +1,8 @@
-type GatewayRequests = Record<string, never>;
+import type { GatewayEvents } from "../events/types.js";
+import type { GatewayQueries } from "../queries/types.js";
+import type { GatewayRequests } from "../requests/types.js";
 
-type GatewayEvents = Record<string, never>;
-
-type GatewayQueries = Record<string, never>;
-
-/**
- * Everything you can do with one player. Get one from `GatewayClient.screen`.
- *
- * In development: the three parts are still empty.
- */
+/** Everything you can do with one player. Get one from `GatewayClient.screen`. */
 type GatewayScreen = {
   /**
    * Tells the player to do something, such as starting a story.
@@ -31,4 +25,4 @@ type GatewayScreen = {
   readonly queries: GatewayQueries;
 };
 
-export type { GatewayEvents, GatewayQueries, GatewayRequests, GatewayScreen };
+export type { GatewayScreen };

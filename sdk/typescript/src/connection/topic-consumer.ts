@@ -1,22 +1,20 @@
 import type { ChannelModel } from "amqplib";
-import type { ScreenTarget } from "../types.js";
+import { recoveringError } from "./recovering-error.js";
 import type {
   ActiveQueue,
-  EventConsumer,
-  EventConsumerInput,
+  AnswerProperties,
+  TopicConsumer,
+  TopicConsumerInput,
 } from "./types.js";
 
-const EVENT_EXCHANGE = "tss-events-listen";
-
-const bindingFor = ({ locationUuid, setupUuid, screenId }: ScreenTarget) =>
-  `tss.*.${locationUuid}.${setupUuid}.${screenId}.#`;
-
-// Receives the events of all screens on one queue. `open` runs again after a
+// Receives everything that was bound on one queue. `open` runs again after a
 // recovery and restores the bindings.
-const createEventConsumer = ({
+const createTopicConsumer = ({
+  exchange,
+  name,
   report,
   onDelivery,
-}: EventConsumerInput): EventConsumer => {
+}: TopicConsumerInput): TopicConsumer => {
   const bindings = new Set<string>();
   let active: ActiveQueue | null = null;
 
@@ -37,11 +35,11 @@ const createEventConsumer = ({
     };
 
     channel.on("error", ({ message }) => {
-      report(`Gateway event channel failed: ${message}`);
+      report(`Gateway ${name} channel failed: ${message}`);
     });
     channel.on("close", () => void abandon());
 
-    await channel.assertExchange(EVENT_EXCHANGE, "topic", { durable: true });
+    await channel.assertExchange(exchange, "topic", { durable: true });
 
     const { queue } = await channel.assertQueue("", {
       exclusive: true,
@@ -49,8 +47,8 @@ const createEventConsumer = ({
       durable: false,
     });
 
-    for (const binding of bindings) {
-      await channel.bindQueue(queue, EVENT_EXCHANGE, binding);
+    for (const pattern of bindings) {
+      await channel.bindQueue(queue, exchange, pattern);
     }
 
     await channel.consume(
@@ -58,14 +56,19 @@ const createEventConsumer = ({
       (message) => {
         // `null` means the gateway cancelled the consumer.
         if (message === null) {
-          report("Gateway event consumer was cancelled.");
+          report(`Gateway ${name} consumer was cancelled.`);
           void abandon();
           return;
         }
 
         const { content, fields } = message;
+        const { correlationId } = message.properties as AnswerProperties;
 
-        onDelivery({ routingKey: fields.routingKey, content });
+        onDelivery({
+          routingKey: fields.routingKey,
+          content,
+          correlationId,
+        });
       },
       { noAck: true },
     );
@@ -73,22 +76,18 @@ const createEventConsumer = ({
     active = { channel, queue };
   };
 
-  const bindScreen = async (target: ScreenTarget) => {
-    const binding = bindingFor(target);
-
+  const bind = async (pattern: string) => {
     if (active === null) {
-      throw new Error(
-        "The gateway connection is down and recovering. Try again once it is back.",
-      );
+      throw recoveringError();
     }
 
     const { channel, queue } = active;
 
-    await channel.bindQueue(queue, EVENT_EXCHANGE, binding);
-    bindings.add(binding);
+    await channel.bindQueue(queue, exchange, pattern);
+    bindings.add(pattern);
   };
 
-  return { open, bindScreen };
+  return { open, bind };
 };
 
-export { createEventConsumer };
+export { createTopicConsumer };

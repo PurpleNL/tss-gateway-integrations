@@ -7,7 +7,7 @@ plugins:
       - forceLong=string
       - outputServices=none
       - useExactTypes=false
-      - outputJsonMethods=true
+      - outputJsonMethods=false
       - useOptionals=messages
       - env=browser
       - importSuffix=.js

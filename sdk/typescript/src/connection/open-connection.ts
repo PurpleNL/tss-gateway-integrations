@@ -7,7 +7,7 @@ const CONNECT_TIMEOUT_MS = 30_000;
 
 // `setup` runs on the first connection and again on every recovered one.
 const openConnection = async (options: ResolvedOptions, setup: Setup) => {
-  const { host, port, username, password, clientId, tls, onDiagnostic } =
+  const { host, port, username, password, clientId, tls, onDiagnosticMessage } =
     options;
   let connectedBefore = false;
 
@@ -36,19 +36,21 @@ const openConnection = async (options: ResolvedOptions, setup: Setup) => {
 
   connection.on("connect", () => {
     if (connectedBefore) {
-      onDiagnostic("Gateway connection recovered.");
+      onDiagnosticMessage("Gateway connection recovered.");
     }
 
     connectedBefore = true;
   });
 
   connection.on("disconnect", ({ message }) => {
-    onDiagnostic(`Gateway connection lost: ${message}`);
+    onDiagnosticMessage(`Gateway connection lost: ${message}`);
   });
 
   connection.on("connect-failed", ({ message }) => {
     if (connectedBefore) {
-      onDiagnostic(`Gateway connection recovery failed, retrying: ${message}`);
+      onDiagnosticMessage(
+        `Gateway connection recovery failed, retrying: ${message}`,
+      );
     }
   });
 
